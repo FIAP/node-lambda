@@ -1,0 +1,47 @@
+sequenceDiagram
+    participant Cliente as Cliente<br/>(Postman/cURL/CLI)
+    participant LocalStack as LocalStack<br/>(localhost:4566)
+    participant Lambda as Lambda Function<br/>(StockDataDownloader)
+    participant AlphaVantage as Alpha Vantage API
+
+    Note over Cliente,AlphaVantage: Fluxo de Execução - Stock Data Downloader
+
+    Cliente->>LocalStack: POST /2015-03-31/functions/StockDataDownloader/invocations<br/>{"symbol": "AAPL"}
+    
+    Note over LocalStack: LocalStack simula AWS Lambda
+    LocalStack->>Lambda: Invoca exports.handler(event)
+    
+    Note over Lambda: Validação de entrada
+    Lambda->>Lambda: const { symbol } = event
+    
+    alt Parâmetro symbol ausente
+        Lambda->>LocalStack: return {statusCode: 400,<br/>body: "Missing parameter: symbol is required"}
+        LocalStack->>Cliente: HTTP 400 - Bad Request
+    else Parâmetro symbol presente
+        Note over Lambda: Construção da URL da API
+        Lambda->>Lambda: const url = "https://www.alphavantage.co/query?..."
+        
+        Note over Lambda: Requisição HTTP para API externa
+        Lambda->>AlphaVantage: axios.get(url)<br/>TIME_SERIES_DAILY
+        
+        alt Sucesso na API Externa
+            AlphaVantage->>Lambda: HTTP 200<br/>Dados financeiros (JSON)
+            
+            Note over Lambda: Processamento da resposta
+            Lambda->>Lambda: JSON.stringify(response.data)
+            
+            Lambda->>LocalStack: return {statusCode: 200,<br/>body: dados financeiros}
+            LocalStack->>Cliente: HTTP 200 - Dados da ação
+            
+        else Erro na API Externa
+            AlphaVantage->>Lambda: HTTP 4xx/5xx ou Timeout
+            
+            Note over Lambda: Tratamento de erro (catch)
+            Lambda->>Lambda: catch (error)
+            
+            Lambda->>LocalStack: return {statusCode: 500,<br/>body: "Error fetching data"}
+            LocalStack->>Cliente: HTTP 500 - Internal Server Error
+        end
+    end
+
+    Note over Cliente,AlphaVantage: Dados Retornados:<br/>Meta Data, Time Series Daily,<br/>OHLC Prices, Volume

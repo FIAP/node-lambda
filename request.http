@@ -1,0 +1,9 @@
+### Teste Local (LocalStack) - Apple
+POST http://localhost:4566/2015-03-31/functions/StockDataDownloader/invocations
+Content-Type: application/json
+
+{
+  "symbol": "AAPL"
+}
+
+
